@@ -24,6 +24,7 @@ export default function App() {
   const [roster, setRoster] = useState<Roster>([])
   const [k, setK] = useState(3)
   const [chosenRoot, setChosenRoot] = useState('')
+  const [autoDrill, setAutoDrill] = useState(false)
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY)
@@ -96,10 +97,15 @@ export default function App() {
           </div>
         )}
         {activeTab === 'roster' && (
-          <RosterEditor roster={roster} onChange={handleRosterChange} onDone={() => selectTab('tree')} />
+          <RosterEditor
+            roster={roster}
+            onChange={handleRosterChange}
+            onDone={() => selectTab('tree')}
+            onTryDrill={() => { setAutoDrill(true); setActiveTab('drill') }}
+          />
         )}
         {activeTab === 'tree' && <TreeView roster={roster} {...plan} />}
-        {activeTab === 'drill' && <DrillView roster={roster} {...plan} />}
+        {activeTab === 'drill' && <DrillView roster={roster} {...plan} autoRun={autoDrill} onAutoRun={() => setAutoDrill(false)} />}
         {activeTab === 'print' && <PrintView roster={roster} {...plan} />}
       </main>
 

@@ -21,13 +21,14 @@ interface Props {
   statusOf?: (id: string, layer: number) => NodeStatus
   wave?: number
   animateWave?: boolean
+  highlightId?: string | null
   label: string
 }
 
 const WIDTH = 1200
 const LAYER = 140
 
-export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animateWave = false, label }: Props) {
+export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animateWave = false, highlightId = null, label }: Props) {
   const ref = useRef<SVGSVGElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const depth = treeDepth(tree.root)
@@ -43,7 +44,7 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
   useEffect(() => {
     if (!animateWave || wave < 0 || !ref.current) return
     const branches = ref.current.querySelectorAll<SVGPathElement>(`.branch[data-layer="${wave}"]`)
-    const nodes = ref.current.querySelectorAll<SVGCircleElement>(`.node[data-layer="${wave}"] circle`)
+    const nodes = ref.current.querySelectorAll<SVGCircleElement>(`.node[data-layer="${wave}"] circle:not(.ring)`)
     const clear = () => branches.forEach(el => {
       el.removeAttribute('pathLength')
       el.removeAttribute('stroke-dasharray')
@@ -54,10 +55,13 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
       ? animate(svg.createDrawable(branches), { draw: ['0 0', '0 1'], duration: 420, ease: 'outExpo', delay: stagger(30), onComplete: clear })
       : null
     const pop = animate(nodes, { r: [3, 9], duration: 520, ease: 'outBack(2)', delay: stagger(30, { start: 140 }) })
+    const rings = ref.current.querySelectorAll<SVGCircleElement>(`.node[data-layer="${wave}"] .ring`)
+    const ring = animate(rings, { r: [9, 30], opacity: [0.9, 0], duration: 900, ease: 'outExpo', delay: stagger(30, { start: 160 }) })
     return () => {
       draw?.cancel()
       clear()
       pop.revert()
+      ring.revert()
     }
   }, [wave, animateWave])
 
@@ -84,11 +88,17 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
         {layout.map(node => {
           const status = statusOf?.(node.id, node.layer) ?? 'idle'
           return (
-            <g key={node.id} className={`node ${status} ${node.isCaller ? 'caller' : 'leaf'}`} data-layer={node.layer}>
+            <g key={node.id} className={`node ${status} ${node.isCaller ? 'caller' : 'leaf'}${highlightId === node.id ? ' highlight' : ''}`} data-layer={node.layer}>
+              <circle className="ring" cx={node.x} cy={node.y} r={9} />
               <circle cx={node.x} cy={node.y} r={9} />
               {node.isCaller || node.layer === 0
                 ? <text x={node.x + 15} y={node.y + 5}>{node.name}</text>
                 : <text x={node.x} y={node.y - 18} textAnchor="middle">{node.name}</text>}
+              {status === 'missed' && (
+                node.isCaller
+                  ? <text className="tag" x={node.x + 15} y={node.y + 22}>missed</text>
+                  : <text className="tag" x={node.x} y={node.y + 28} textAnchor="middle">missed</text>
+              )}
             </g>
           )
         })}

@@ -314,17 +314,59 @@ input[type="range"] {
 }
 
 .empty {
-  border: 1px dashed var(--border-strong);
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2rem 3rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 2.5rem 1.5rem;
-  text-align: center;
+  padding: 2.5rem 2.5rem 2rem;
+  margin-bottom: 2.5rem;
+  background: radial-gradient(ellipse at 75% 120%, #1f1a14 0%, var(--surface) 70%);
+}
+
+.empty h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  max-width: 20ch;
+  margin-bottom: 0.75rem;
 }
 
 .empty p {
   color: var(--muted);
   max-width: 56ch;
-  margin: 0 auto;
+  margin: 0 0 1.5rem;
 }
+
+.empty .hint {
+  margin: 1.25rem 0 0;
+  max-width: 50ch;
+}
+
+button.large {
+  font-size: 1.0625rem;
+  padding: 0.8rem 1.4rem;
+  min-height: 3rem;
+}
+
+.preview-tree {
+  width: 100%;
+  max-width: 340px;
+  justify-self: center;
+}
+
+.preview-tree .b {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.preview-tree .b.reached { stroke: var(--accent); }
+.preview-tree .b.backup { stroke: var(--accent-cold); }
+.preview-tree .b.missed { stroke: var(--missed); stroke-dasharray: 2 6; }
+.preview-tree .n { stroke-width: 2; }
+.preview-tree .n.reached { fill: var(--accent); stroke: var(--accent); }
+.preview-tree .n.backup { fill: var(--accent-cold); stroke: var(--accent-cold); }
+.preview-tree .n.missed { fill: var(--surface); stroke: var(--missed); stroke-dasharray: 3 3; }
 
 .count {
   color: var(--muted);
@@ -483,6 +525,50 @@ textarea {
   background: radial-gradient(ellipse at 50% 110%, #1f1a14 0%, #0b0a09 65%);
 }
 
+.stage {
+  scroll-margin-top: 1rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 50% 110%, #1f1a14 0%, #0b0a09 65%);
+  overflow: hidden;
+  transition: border-color 400ms ease-out;
+}
+
+.stage.has-missed { border-color: var(--border-strong); }
+
+.stage .diagram-scroll {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding: 1.1rem 1.5rem 0;
+}
+
+.stage-status {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  min-height: 1.65rem;
+}
+
+.stage-status strong {
+  font-weight: 400;
+  font-size: 1.6rem;
+}
+
+.stage .legend {
+  margin: 0;
+}
+
 .diagram {
   display: block;
   width: 100%;
@@ -540,6 +626,28 @@ textarea {
 
 .diagram .node.missed text, .diagram .node.pending text {
   fill: var(--muted);
+}
+
+.diagram .node .ring {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2;
+  opacity: 0;
+}
+
+.diagram .node.reached .ring { stroke: var(--accent); }
+.diagram .node.reached-backup .ring { stroke: var(--accent-cold); }
+.diagram .node.missed .ring { stroke: var(--danger-fg); stroke-dasharray: 4 4; }
+
+.diagram .node.highlight .ring {
+  r: 17px;
+  opacity: 1;
+}
+
+.diagram .node.missed text.tag {
+  fill: var(--danger-fg);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 
 .scroll-hint {
@@ -652,8 +760,15 @@ textarea {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.6rem 0;
+  padding: 0.6rem 0.5rem;
+  margin: 0 -0.5rem;
   border-top: 1px solid var(--border);
+  border-radius: 4px;
+  transition: background-color 150ms ease-out;
+}
+
+.missed-list li.active {
+  background: var(--surface-2);
 }
 
 .missed-list li .num {
@@ -666,6 +781,12 @@ textarea {
   }
   .results {
     grid-template-columns: 1fr;
+  }
+  .empty {
+    grid-template-columns: 1fr;
+  }
+  .preview-tree {
+    max-width: 200px;
   }
 }
 
@@ -683,6 +804,10 @@ textarea {
   .drill-actions button { width: 100%; }
   .facts div { flex-basis: 45%; border-right: 0; border-bottom: 1px solid var(--border); }
   .scroll-hint { display: block; }
+  .empty { padding: 1.5rem 1.25rem; }
+  .empty button.large { width: 100%; }
+  .stage-head { padding: 1rem 1rem 0; }
+  .stage-status strong { font-size: 1.35rem; }
 
   table.roster, .roster tbody, .roster tr, .roster td { display: block; }
   .roster thead { display: none; }

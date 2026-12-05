@@ -6,6 +6,7 @@ interface Props {
   roster: Roster
   onChange: (roster: Roster) => void
   onDone: () => void
+  onTryDrill: () => void
 }
 
 function generateId(): string {
@@ -16,7 +17,7 @@ function blankMember(): Member {
   return { id: generateId(), name: '', phone: '', canCall: true }
 }
 
-export default function RosterEditor({ roster, onChange, onDone }: Props) {
+export default function RosterEditor({ roster, onChange, onDone, onTryDrill }: Props) {
   const [csvText, setCsvText] = useState('')
   const [parseError, setParseError] = useState<string | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
@@ -52,7 +53,7 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
     }
   }
 
-  async function handleLoadDemo() {
+  async function handleLoadDemo(): Promise<boolean> {
     try {
       const res = await fetch('./demo-rosters/scout-troop.json')
       const json = await res.text()
@@ -61,12 +62,17 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
         onChange(result.value)
         setParseError(null)
         flash(`Loaded ${result.value.length} demo members.`)
-      } else {
-        setParseError(errorMessage(result.error))
+        return true
       }
-    } catch (e) {
+      setParseError(errorMessage(result.error))
+    } catch {
       setParseError('The demo roster could not be loaded. Check your connection and try again.')
     }
+    return false
+  }
+
+  async function handleTryDrill() {
+    if (await handleLoadDemo()) onTryDrill()
   }
 
   function handleExport() {
@@ -107,6 +113,22 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
 
   return (
     <section>
+      {roster.length === 0 && (
+        <div className="empty">
+          <div className="empty-copy">
+            <h2>See who your phone tree would miss, before a real emergency does.</h2>
+            <p>
+              Try it on a demo roster of 24 fictional scouts and parents. The drill places pretend calls wave by wave,
+              lets some go unanswered, and shows who never hears the message.
+            </p>
+            <button className="primary large" onClick={handleTryDrill}>Run a drill on the demo roster</button>
+            <p className="hint">
+              Or build your own roster below by adding members, pasting a CSV or importing a saved file. It stays in this browser.
+            </p>
+          </div>
+          <PreviewTree />
+        </div>
+      )}
       <div className="section-head">
         <h2>Roster</h2>
         <p className="lede">
@@ -115,7 +137,7 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
       </div>
 
       <div className="toolbar">
-        <button className={roster.length === 0 ? 'primary' : ''} onClick={handleLoadDemo}>Load demo roster</button>
+        <button onClick={handleLoadDemo}>Load demo roster</button>
         <button onClick={addMember}>Add member</button>
         <button onClick={handleImportClick}>Import JSON</button>
         <button onClick={handleExport} disabled={roster.length === 0}>Export JSON</button>
@@ -136,15 +158,7 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
         {parseError && <div className="error" role="alert">{parseError}</div>}
       </div>
 
-      {roster.length === 0 ? (
-        <div className="empty">
-          <h3>Start with your group's roster.</h3>
-          <p>
-            Add members one by one, paste a CSV, or load the demo roster of 24 fictional scouts and parents to see how it works.
-            The roster is saved in this browser only.
-          </p>
-        </div>
-      ) : (
+      {roster.length > 0 && (
         <>
           <p className="count">{roster.length} members, {callerCount} of whom can make calls.</p>
           <table className="roster">
@@ -228,6 +242,33 @@ export default function RosterEditor({ roster, onChange, onDone }: Props) {
         </div>
       </details>
     </section>
+  )
+}
+
+function PreviewTree() {
+  return (
+    <svg className="preview-tree" viewBox="0 0 240 180" aria-hidden="true">
+      <path className="b reached" d="M120 168 L120 150" />
+      <path className="b reached" d="M120 150 C120 120 50 125 50 96" />
+      <path className="b missed" d="M120 150 C120 120 120 125 120 96" />
+      <path className="b reached" d="M120 150 C120 120 190 125 190 96" />
+      <path className="b reached" d="M50 96 C50 66 25 70 25 40" />
+      <path className="b reached" d="M50 96 C50 66 75 70 75 40" />
+      <path className="b backup" d="M120 96 C120 66 100 70 100 40" />
+      <path className="b backup" d="M120 96 C120 66 140 70 140 40" />
+      <path className="b reached" d="M190 96 C190 66 170 70 170 40" />
+      <path className="b missed" d="M190 96 C190 66 215 70 215 40" />
+      <circle className="n reached" cx="120" cy="150" r="6" />
+      <circle className="n reached" cx="50" cy="96" r="6" />
+      <circle className="n missed" cx="120" cy="96" r="6" />
+      <circle className="n reached" cx="190" cy="96" r="6" />
+      <circle className="n reached" cx="25" cy="40" r="6" />
+      <circle className="n reached" cx="75" cy="40" r="6" />
+      <circle className="n backup" cx="100" cy="40" r="6" />
+      <circle className="n backup" cx="140" cy="40" r="6" />
+      <circle className="n reached" cx="170" cy="40" r="6" />
+      <circle className="n missed" cx="215" cy="40" r="6" />
+    </svg>
   )
 }
 
