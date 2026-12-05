@@ -22,13 +22,16 @@ interface Props {
   wave?: number
   animateWave?: boolean
   highlightId?: string | null
+  tagOf?: (id: string) => string | undefined
+  riskOf?: (id: string) => number | undefined
+  onPick?: (id: string) => void
   label: string
 }
 
 const WIDTH = 1200
 const LAYER = 140
 
-export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animateWave = false, highlightId = null, label }: Props) {
+export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animateWave = false, highlightId = null, tagOf, riskOf, onPick, label }: Props) {
   const ref = useRef<SVGSVGElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const depth = treeDepth(tree.root)
@@ -44,7 +47,7 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
   useEffect(() => {
     if (!animateWave || wave < 0 || !ref.current) return
     const branches = ref.current.querySelectorAll<SVGPathElement>(`.branch[data-layer="${wave}"]`)
-    const nodes = ref.current.querySelectorAll<SVGCircleElement>(`.node[data-layer="${wave}"] circle:not(.ring)`)
+    const nodes = ref.current.querySelectorAll<SVGCircleElement>(`.node[data-layer="${wave}"] circle:not(.ring):not(.hit)`)
     const clear = () => branches.forEach(el => {
       el.removeAttribute('pathLength')
       el.removeAttribute('stroke-dasharray')
@@ -87,17 +90,34 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
         <path className="trunk" d={`M${layout[0].x} ${height - 30} L${layout[0].x} ${layout[0].y}`} />
         {layout.map(node => {
           const status = statusOf?.(node.id, node.layer) ?? 'idle'
+          const tag = tagOf?.(node.id)
+          const risk = riskOf?.(node.id)
+          const fill = risk === undefined ? undefined : riskColor(risk)
+          const pickable = onPick && risk !== undefined
           return (
-            <g key={node.id} className={`node ${status} ${node.isCaller ? 'caller' : 'leaf'}${highlightId === node.id ? ' highlight' : ''}`} data-layer={node.layer}>
+            <g
+              key={node.id}
+              className={`node ${status} ${node.isCaller ? 'caller' : 'leaf'}${highlightId === node.id ? ' highlight' : ''}${pickable ? ' pickable' : ''}`}
+              data-layer={node.layer}
+              {...(pickable && {
+                tabIndex: 0,
+                role: 'button',
+                'aria-label': `${node.name}, reached in ${Math.round(risk * 100)}% of drills`,
+                onClick: () => onPick(node.id),
+                onMouseEnter: () => onPick(node.id),
+                onFocus: () => onPick(node.id),
+              })}
+            >
               <circle className="ring" cx={node.x} cy={node.y} r={9} />
-              <circle cx={node.x} cy={node.y} r={9} />
+              <circle cx={node.x} cy={node.y} r={9} style={fill ? { fill, stroke: fill } : undefined} />
+              {pickable && <circle className="hit" cx={node.x} cy={node.y} r={22} />}
               {node.isCaller || node.layer === 0
                 ? <text x={node.x + 15} y={node.y + 5}>{node.name}</text>
                 : <text x={node.x} y={node.y - 18} textAnchor="middle">{node.name}</text>}
-              {status === 'missed' && (
-                node.isCaller
-                  ? <text className="tag" x={node.x + 15} y={node.y + 22}>missed</text>
-                  : <text className="tag" x={node.x} y={node.y + 28} textAnchor="middle">missed</text>
+              {tag && (
+                node.isCaller || node.layer === 0
+                  ? <text className="tag" x={node.x + 15} y={node.y + 22}>{tag}</text>
+                  : <text className="tag" x={node.x} y={node.y + 28} textAnchor="middle">{tag}</text>
               )}
             </g>
           )
@@ -105,6 +125,11 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
       </svg>
     </div>
   )
+}
+
+export function riskColor(rate: number): string {
+  const t = Math.min(1, Math.max(0, (rate - 0.5) / 0.5))
+  return `color-mix(in oklab, var(--accent) ${Math.round(t * 100)}%, var(--risk-low))`
 }
 
 function computeLayout(tree: CallTree, roster: Roster, height: number): LayoutNode[] {

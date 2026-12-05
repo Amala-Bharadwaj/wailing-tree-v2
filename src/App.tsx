@@ -25,6 +25,8 @@ export default function App() {
   const [k, setK] = useState(3)
   const [chosenRoot, setChosenRoot] = useState('')
   const [autoDrill, setAutoDrill] = useState(false)
+  const [chosenDeputy, setChosenDeputy] = useState('')
+  const [zoneAware, setZoneAware] = useState(false)
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY)
@@ -53,7 +55,9 @@ export default function App() {
 
   const callers = roster.filter(m => m.canCall)
   const rootId = callers.some(m => m.id === chosenRoot) ? chosenRoot : callers[0]?.id ?? ''
-  const plan = { k, rootId }
+  const deputyId = callers.some(m => m.id === chosenDeputy && m.id !== rootId) ? chosenDeputy : undefined
+  const hasZones = roster.some(m => m.zone)
+  const plan = { k, rootId, deputyId, zoneAware: hasZones && zoneAware }
 
   return (
     <div className="app">
@@ -94,6 +98,20 @@ export default function App() {
             <select id="plan-root" value={rootId} onChange={e => setChosenRoot(e.target.value)}>
               {callers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
+            <span className="plan-line">
+              <label htmlFor="plan-deputy">If they cannot be reached,</label>
+              <select id="plan-deputy" value={deputyId ?? ''} onChange={e => setChosenDeputy(e.target.value)}>
+                <option value="">nobody</option>
+                {callers.filter(m => m.id !== rootId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              <span className="plan-text">starts it instead.</span>
+            </span>
+            {hasZones && (
+              <label className="plan-check">
+                <input type="checkbox" checked={zoneAware} onChange={e => setZoneAware(e.target.checked)} />
+                Pick each caller's backup from a different zone where possible
+              </label>
+            )}
           </div>
         )}
         {activeTab === 'roster' && (

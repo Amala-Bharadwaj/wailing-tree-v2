@@ -72,3 +72,35 @@ describe('PU1 – Print card correctness', () => {
     )
   })
 })
+
+describe('Second coordinator on call cards', () => {
+  it('the deputy card lists the coordinator list, and cards without a deputy carry none', () => {
+    fc.assert(
+      fc.property(arbRoster, arbK, (roster, k) => {
+        const callers = roster.filter(m => m.canCall)
+        if (callers.length < 2) return
+        const rootId = callers[0].id
+        const deputyId = callers[1].id
+        const r1 = buildTree(roster, k, rootId)
+        if (!r1.ok) return
+        const r2 = assignBackups(r1.value, roster)
+        if (!r2.ok) return
+        const tree = r2.value
+
+        for (const m of roster) {
+          const card = buildCard(m, tree, roster, deputyId)
+          expect(card.deputy?.id).toBe(deputyId)
+          if (m.id === deputyId) {
+            expect(card.rootList.map(x => x.id)).toEqual(tree.root.children.map(c => c.memberId))
+          } else {
+            expect(card.rootList).toEqual([])
+          }
+          const plain = buildCard(m, tree, roster)
+          expect(plain.deputy).toBeNull()
+          expect(plain.rootList).toEqual([])
+        }
+      }),
+      { numRuns: 200 },
+    )
+  })
+})

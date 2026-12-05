@@ -19,6 +19,7 @@
   --warn-bg: #2c2210;
   --warn-fg: #f6dfb0;
   --warn-line: #66501f;
+  --risk-low: #e0533f;
   --display: 'Young Serif', Georgia, 'Times New Roman', serif;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --radius: 8px;
@@ -266,8 +267,25 @@ input[type="range"] {
   border-radius: var(--radius);
 }
 
-.plan-bar label {
+.plan-bar label, .plan-text {
   color: var(--muted);
+}
+
+.plan-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.plan-bar .plan-check {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--fg);
+  min-height: 2.75rem;
 }
 
 .toolbar {
@@ -607,7 +625,7 @@ textarea {
   transition: fill 0.4s, stroke 0.4s;
 }
 
-.diagram .node.leaf.idle circle { fill: var(--bg); }
+.diagram .node.leaf.idle circle:not(.hit) { fill: var(--bg); }
 .diagram .node.pending circle { fill: var(--surface-2); stroke: var(--border-strong); }
 .diagram .node.reached circle { fill: var(--accent); stroke: var(--accent); }
 .diagram .node.reached-backup circle { fill: var(--accent-cold); stroke: var(--accent-cold); }
@@ -644,10 +662,26 @@ textarea {
   opacity: 1;
 }
 
-.diagram .node.missed text.tag {
+.diagram text.tag {
   fill: var(--danger-fg);
   font-size: 12px;
   letter-spacing: 0.04em;
+}
+
+.diagram .node circle.hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.diagram .node.pickable {
+  cursor: pointer;
+  outline: none;
+}
+
+.diagram .node.pickable:focus-visible .ring {
+  r: 17px;
+  opacity: 1;
+  stroke: var(--fg);
 }
 
 .scroll-hint {
@@ -692,6 +726,33 @@ textarea {
   width: 100%;
 }
 
+.scenario {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem 2rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--border);
+}
+
+.scenario .control-group {
+  flex: 0 1 26rem;
+  min-width: 0;
+}
+
+.drill-controls > *, .scenario select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
 .drill-actions {
   display: flex;
   flex-direction: column;
@@ -702,6 +763,7 @@ textarea {
 .results {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  align-items: start;
   gap: 1.5rem;
   margin-top: 1.5rem;
 }
@@ -750,13 +812,81 @@ textarea {
 .swatch.reached { background: var(--accent); }
 .swatch.reached-backup { background: var(--accent-cold); }
 
-.missed-list ul {
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.storm {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+}
+
+.storm p {
+  color: var(--muted);
+  margin: 0 0 1rem;
+}
+
+.storm .hint {
+  margin: 1rem 0 0;
+}
+
+.storm-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.storm-compare div {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.storm-compare div.current {
+  border-color: var(--accent);
+}
+
+.storm-compare dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.storm-compare dd {
+  margin: 0.25rem 0 0;
+  font-family: var(--display);
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.risk-legend {
+  align-items: center;
+}
+
+.risk-scale {
+  display: inline-block;
+  width: 8rem;
+  height: 0.6rem;
+  border-radius: 3px;
+}
+
+.risk-list li > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.results-summary ul, .missed-list ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.missed-list li {
+.results-summary li, .missed-list li {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
@@ -767,11 +897,11 @@ textarea {
   transition: background-color 150ms ease-out;
 }
 
-.missed-list li.active {
+.results-summary li.active, .missed-list li.active {
   background: var(--surface-2);
 }
 
-.missed-list li .num {
+.results-summary li .num, .missed-list li .num {
   color: var(--muted);
 }
 
@@ -808,6 +938,7 @@ textarea {
   .empty button.large { width: 100%; }
   .stage-head { padding: 1rem 1rem 0; }
   .stage-status strong { font-size: 1.35rem; }
+  .risk-scale { width: 4.5rem; }
 
   table.roster, .roster tbody, .roster tr, .roster td { display: block; }
   .roster thead { display: none; }
@@ -822,7 +953,7 @@ textarea {
   .roster td[data-label="Name"] { grid-column: 1; }
   .roster td[data-label="Name"] input { font-weight: 600; }
   .roster td:last-child { grid-column: 2; grid-row: 1; }
-  .roster td[data-label="Phone"], .roster td[data-label="Note"] { grid-column: 1 / -1; }
+  .roster td[data-label="Phone"], .roster td[data-label="Note"], .roster td[data-label="Zone"] { grid-column: 1 / -1; }
   .roster td[data-label="Can call"] {
     grid-column: 1 / -1;
     display: flex;
@@ -837,7 +968,7 @@ textarea {
     color: var(--muted);
     order: 2;
   }
-  .roster td[data-label="Phone"] input, .roster td[data-label="Note"] input {
+  .roster td[data-label="Phone"] input, .roster td[data-label="Note"] input, .roster td[data-label="Zone"] input {
     font-size: 0.9375rem;
     padding-block: 0.3rem;
   }

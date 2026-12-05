@@ -1,27 +1,34 @@
 import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react'
-import type { Roster } from '../core/model.js'
+import type { Roster, TreeNode } from '../core/model.js'
 import { buildTree } from '../core/tree.js'
 import { assignBackups } from '../core/backups.js'
-import { runDrill, treeDepth } from '../core/drill.js'
-import type { DrillResult } from '../core/drill.js'
+import { runDrill, memberReachRates, treeDepth } from '../core/drill.js'
+import type { DrillParams, DrillResult } from '../core/drill.js'
 import { mulberry32 } from '../core/prng.js'
-import TreeDiagram from './TreeDiagram.js'
+import TreeDiagram, { riskColor } from './TreeDiagram.js'
 import type { NodeStatus } from './TreeDiagram.js'
 
 const DrillChart = lazy(() => import('./DrillChart.js'))
+
+const RISK_DRILLS = 2000
 
 interface Props {
   roster: Roster
   k: number
   rootId: string
+  deputyId?: string
+  zoneAware: boolean
   autoRun?: boolean
   onAutoRun?: () => void
 }
 
-export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRun }: Props) {
+export default function DrillView({ roster, k, rootId, deputyId, zoneAware, autoRun = false, onAutoRun }: Props) {
   const [seed, setSeed] = useState(42)
   const [noAnswerPct, setNoAnswerPct] = useState(20)
   const [callDuration, setCallDuration] = useState(5)
+  const [outageZone, setOutageZone] = useState('')
+  const [coordinatorDown, setCoordinatorDown] = useState(false)
+  const [showRisk, setShowRisk] = useState(false)
   const [drillResult, setDrillResult] = useState<DrillResult | null>(null)
   const [visibleWave, setVisibleWave] = useState<number>(-1)
   const [isComplete, setIsComplete] = useState(false)
@@ -34,16 +41,30 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
+  const zones = useMemo(() => [...new Set(roster.map(m => m.zone).filter((z): z is string => !!z))].sort(), [roster])
+  const zone = zones.includes(outageZone) ? outageZone : undefined
+  const byId = useMemo(() => new Map(roster.map(m => [m.id, m])), [roster])
+  const nameOf = (id: string) => byId.get(id)?.name ?? id
+
   const { tree, treeError } = useMemo(() => {
     if (!rootId || roster.length === 0) {
       return { treeError: 'Add members on the Roster tab, including at least one who can make calls, before running a drill.', tree: null }
     }
     const r1 = buildTree(roster, k, rootId)
     if (!r1.ok) return { treeError: errorMessage(r1.error), tree: null }
-    const r2 = assignBackups(r1.value, roster)
+    const r2 = assignBackups(r1.value, roster, { preferOtherZone: zoneAware })
     if (!r2.ok) return { treeError: errorMessage(r2.error), tree: null }
     return { tree: r2.value, treeError: null }
-  }, [roster, k, rootId])
+  }, [roster, k, rootId, zoneAware])
+
+  const params: DrillParams = useMemo(() => ({
+    callDuration,
+    noAnswerProbability: noAnswerPct / 100,
+    backupWait: callDuration,
+    outageZone: zone,
+    coordinatorUnreachable: coordinatorDown,
+    deputyId,
+  }), [callDuration, noAnswerPct, zone, coordinatorDown, deputyId])
 
   useEffect(() => {
     window.clearTimeout(timer.current)
@@ -64,7 +85,7 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
   const layerOf = useMemo(() => {
     const layers = new Map<string, number>()
     if (!tree) return layers
-    const walk = (node: typeof tree.root, layer: number) => {
+    const walk = (node: TreeNode, layer: number) => {
       layers.set(node.memberId, layer)
       node.children.forEach(c => walk(c, layer + 1))
     }
@@ -72,22 +93,35 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
     return layers
   }, [tree])
 
+  const rates = useMemo(() => {
+    if (!showRisk || !tree) return null
+    const r = memberReachRates(RISK_DRILLS, seed, tree, roster, params, mulberry32)
+    return r.ok ? r.value : null
+  }, [showRisk, tree, roster, params, seed])
+
+  const atRisk = useMemo(() => rates
+    ? [...rates].sort((a, b) => a[1] - b[1] || nameOf(a[0]).localeCompare(nameOf(b[0]))).slice(0, 5)
+    : [], [rates])
+
   function runDrillAction() {
     if (!tree) return
-    const prng = mulberry32(seed)
-    const result = runDrill(tree, roster, {
-      callDuration,
-      noAnswerProbability: noAnswerPct / 100,
-      backupWait: callDuration,
-    }, prng)
+    const result = runDrill(tree, roster, params, mulberry32(seed))
     if (!result.ok) return
     window.clearTimeout(timer.current)
+    setShowRisk(false)
+    setHighlightId(null)
     setDrillResult(result.value)
     setIsComplete(false)
     setVisibleWave(-1)
     if (!reducedMotion) {
       animateWaves(maxDepth)
     }
+  }
+
+  function toggleRisk() {
+    window.clearTimeout(timer.current)
+    setHighlightId(null)
+    setShowRisk(!showRisk)
   }
 
   function animateWaves(totalDepth: number) {
@@ -111,23 +145,36 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
   }
 
   function statusOf(nodeId: string, layer: number): NodeStatus {
-    if (!drillResult) return 'idle'
+    if (showRisk || !drillResult) return 'idle'
     const mr = byMember.get(nodeId)
     if (!mr || visibleWave < layer) return 'pending'
     if (!mr.reached) return 'missed'
     return mr.reachedViaBackup ? 'reached-backup' : 'reached'
   }
 
+  function tagOf(nodeId: string): string | undefined {
+    if (showRisk) {
+      const rate = rates?.get(nodeId)
+      return rate !== undefined && atRisk.some(([id]) => id === nodeId) ? percent(rate) : undefined
+    }
+    if (statusOf(nodeId, layerOf.get(nodeId) ?? 0) !== 'missed') return undefined
+    return zone && byId.get(nodeId)?.zone === zone ? 'outage' : 'missed'
+  }
+
+  const showDrill = !showRisk && drillResult
   const reachedCount = drillResult ? drillResult.members.filter(m => m.reached).length : 0
   const backupCount = drillResult ? drillResult.members.filter(m => m.reached && m.reachedViaBackup).length : 0
   const missedCount = drillResult?.missed.length ?? 0
+  const missedOutside = zone && drillResult ? drillResult.missed.filter(id => byId.get(id)?.zone !== zone).length : 0
   const reachedSoFar = drillResult
     ? drillResult.members.filter(m => m.reached && (layerOf.get(m.memberId) ?? 0) <= visibleWave).length
     : 0
-  const rootName = roster.find(m => m.id === rootId)?.name
+  const root = byId.get(rootId)
   const headline = missedCount === 0
     ? `Everyone was reached in ${drillResult?.totalTime} minutes.`
     : `${missedCount} of ${roster.length} members were never reached.`
+  const picked = highlightId && rates?.has(highlightId) ? highlightId : null
+  const averageRate = rates ? [...rates.values()].reduce((a, b) => a + b, 0) / rates.size : 0
 
   return (
     <section>
@@ -156,9 +203,27 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
           <button className="primary" onClick={runDrillAction} disabled={!tree}>
             {drillResult ? 'Run the drill again' : 'Run the drill'}
           </button>
-          {reducedMotion && drillResult && !isComplete && (
+          {reducedMotion && showDrill && !isComplete && (
             <button onClick={handleNextWave}>Show the next wave of calls</button>
           )}
+          <button onClick={toggleRisk} disabled={!tree} aria-pressed={showRisk}>
+            {showRisk ? 'Hide the risk map' : 'Show the risk map'}
+          </button>
+        </div>
+        <div className="scenario">
+          {zones.length > 0 && (
+            <div className="control-group">
+              <label htmlFor="drill-outage">Outage</label>
+              <select id="drill-outage" value={zone ?? ''} onChange={e => setOutageZone(e.target.value)}>
+                <option value="">No outage</option>
+                {zones.map(z => <option key={z} value={z}>Everyone in {z} loses power or phone service</option>)}
+              </select>
+            </div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={coordinatorDown} onChange={e => setCoordinatorDown(e.target.checked)} />
+            {root?.name ?? 'The coordinator'} cannot be reached
+          </label>
         </div>
       </div>
 
@@ -166,70 +231,176 @@ export default function DrillView({ roster, k, rootId, autoRun = false, onAutoRu
         <div className="warning" role="alert">{treeError}</div>
       ) : (
         <>
-          <div ref={stage} className={`stage${drillResult && isComplete ? (missedCount ? ' has-missed' : ' all-reached') : ''}`}>
+          <div ref={stage} className={`stage${showDrill && isComplete ? (missedCount ? ' has-missed' : ' all-reached') : ''}`}>
             <div className="stage-head">
               <p className="stage-status" aria-live="polite">
-                {!drillResult && <>Run the drill to start the call-out from {rootName}.</>}
-                {drillResult && !isComplete && (
+                {showRisk && rates && (picked
+                  ? <><strong>{nameOf(picked)}</strong> is reached in <span className="num">{percent(rates.get(picked)!)}</span> of {RISK_DRILLS.toLocaleString('en-US')} drills.</>
+                  : <>Each member is coloured by how often {RISK_DRILLS.toLocaleString('en-US')} drills reached them. Point at or tap anyone to see their number.</>)}
+                {!showRisk && !drillResult && <>Run the drill to start the call-out from {root?.name}.</>}
+                {showDrill && !isComplete && (
                   visibleWave < 1
-                    ? <>{rootName} starts the call-out.</>
+                    ? <>{root?.name} starts the call-out.</>
                     : <>Wave {visibleWave} of {maxDepth}. <span className="num">{reachedSoFar}</span> of {roster.length} members reached so far.</>
                 )}
-                {drillResult && isComplete && <strong>{headline}</strong>}
+                {showDrill && isComplete && <strong className="headline">{headline}</strong>}
               </p>
-              <div className="legend">
-                <span><i className="dot reached" />Reached</span>
-                <span><i className="dot reached-backup" />Reached by a backup</span>
-                <span><i className="dot missed" />Missed</span>
-                {drillResult && !isComplete && <span><i className="dot pending" />Not called yet</span>}
-              </div>
+              {showRisk ? (
+                <div className="legend risk-legend" aria-hidden="true">
+                  <span>50% or less</span>
+                  <i className="risk-scale" style={{ background: `linear-gradient(to right, ${riskColor(0.5)}, ${riskColor(0.75)}, ${riskColor(1)})` }} />
+                  <span>Always reached</span>
+                </div>
+              ) : (
+                <div className="legend">
+                  <span><i className="dot reached" />Reached</span>
+                  <span><i className="dot reached-backup" />Reached by a backup</span>
+                  <span><i className="dot missed" />Missed</span>
+                  {drillResult && !isComplete && <span><i className="dot pending" />Not called yet</span>}
+                </div>
+              )}
             </div>
             <TreeDiagram
               tree={tree}
               roster={roster}
               statusOf={statusOf}
               wave={visibleWave}
-              animateWave={!reducedMotion && !!drillResult}
+              animateWave={!reducedMotion && !!showDrill}
               highlightId={highlightId}
-              label={drillResult && isComplete ? `Drill result: ${reachedCount} of ${roster.length} members reached.` : `Call tree for ${roster.length} members.`}
+              tagOf={tagOf}
+              riskOf={rates ? id => rates.get(id) : undefined}
+              onPick={setHighlightId}
+              label={showRisk
+                ? `Risk map: on average ${percent(averageRate)} of members are reached.`
+                : drillResult && isComplete ? `Drill result: ${reachedCount} of ${roster.length} members reached.` : `Call tree for ${roster.length} members.`}
             />
           </div>
           <p className="scroll-hint">Scroll sideways to see the whole tree.</p>
 
-          {drillResult && isComplete && (
+          {showRisk && rates && (
+            <div className="results">
+              <div className="results-summary">
+                <h3>Least likely to hear the message</h3>
+                <p>
+                  Across {RISK_DRILLS.toLocaleString('en-US')} drills with these settings, the average drill reached {percent(averageRate)} of members.
+                  These five were reached least often.
+                </p>
+                <ul className="risk-list" onMouseLeave={() => setHighlightId(null)}>
+                  {atRisk.map(([id, rate]) => (
+                    <li key={id} onMouseEnter={() => setHighlightId(id)} className={highlightId === id ? 'active' : ''}>
+                      <span><i className="dot" style={{ background: riskColor(rate), borderColor: riskColor(rate) }} />{nameOf(id)}</span>
+                      <span className="num">{percent(rate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {zone && <StormCompare roster={roster} k={k} rootId={rootId} params={params} seed={seed} zone={zone} zoneAware={zoneAware} />}
+            </div>
+          )}
+
+          {showDrill && isComplete && (
             <div className="results">
               <div className="results-summary">
                 <h3>How the call-out went</h3>
                 <p>
                   The message reached {reachedCount} members in {drillResult.totalTime} minutes.
                   {backupCount > 0 && ` Backups stepped in for ${backupCount} of them after a caller did not answer.`}
+                  {zone && missedCount > 0 && ` ${missedOutside} of the people missed live outside ${zone}.`}
                 </p>
                 <Suspense fallback={<div className="chart-canvas" />}>
                   <DrillChart members={drillResult.members} total={roster.length} reducedMotion={reducedMotion} />
                 </Suspense>
               </div>
-              {missedCount > 0 && (
-                <div className="missed-list">
-                  <h3>Call these people directly</h3>
-                  <p>In a real call-out, the coordinator should phone them once the tree has finished.</p>
-                  <ul onMouseLeave={() => setHighlightId(null)}>
-                    {drillResult.missed.map(id => {
-                      const m = roster.find(r => r.id === id)
-                      return (
+              <div className="side">
+                {zone && <StormCompare roster={roster} k={k} rootId={rootId} params={params} seed={seed} zone={zone} zoneAware={zoneAware} />}
+                {missedCount > 0 && (
+                  <div className="missed-list">
+                    <h3>Call these people directly</h3>
+                    <p>In a real call-out, the coordinator should phone them once the tree has finished.</p>
+                    <ul onMouseLeave={() => setHighlightId(null)}>
+                      {drillResult.missed.map(id => (
                         <li key={id} onMouseEnter={() => setHighlightId(id)} className={highlightId === id ? 'active' : ''}>
-                          <span>{m?.name ?? id}</span><span className="num">{m?.phone}</span>
+                          <span>{nameOf(id)}</span><span className="num">{byId.get(id)?.phone}</span>
                         </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )}
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </>
       )}
     </section>
   )
+}
+
+interface StormProps {
+  roster: Roster
+  k: number
+  rootId: string
+  params: DrillParams
+  seed: number
+  zone: string
+  zoneAware: boolean
+}
+
+function StormCompare({ roster, k, rootId, params, seed, zone, zoneAware }: StormProps) {
+  const result = useMemo(() => {
+    const built = buildTree(roster, k, rootId)
+    if (!built.ok) return null
+    const missedOutside = (preferOtherZone: boolean) => {
+      const tree = assignBackups(built.value, roster, { preferOtherZone })
+      if (!tree.ok) return null
+      const rates = memberReachRates(RISK_DRILLS, seed, tree.value, roster, params, mulberry32)
+      if (!rates.ok) return null
+      return roster.filter(m => m.zone !== zone).reduce((sum, m) => sum + 1 - (rates.value.get(m.id) ?? 0), 0)
+    }
+    const usual = missedOutside(false)
+    const zoned = missedOutside(true)
+    return usual === null || zoned === null ? null : { usual, zoned }
+  }, [roster, k, rootId, params, seed, zone])
+
+  if (!result) return null
+  const outside = roster.filter(m => m.zone !== zone).length
+  const rootInZone = roster.find(m => m.id === rootId)?.zone === zone
+
+  return (
+    <div className="storm">
+      <h3>When {zone} goes dark</h3>
+      {rootInZone && !params.deputyId ? (
+        <p>
+          {roster.find(m => m.id === rootId)?.name} is in {zone}, so without a second coordinator nobody hears the message.
+          Choose one in the plan at the top of the page to see what the backups can save.
+        </p>
+      ) : (
+        <>
+          <p>Average number of the {outside} people outside {zone} who are never reached, over {RISK_DRILLS.toLocaleString('en-US')} drills:</p>
+          <dl className="storm-compare">
+            <div className={zoneAware ? '' : 'current'}>
+              <dt>Backups chosen the usual way</dt>
+              <dd className="num">{oneDecimal(result.usual)}</dd>
+            </div>
+            <div className={zoneAware ? 'current' : ''}>
+              <dt>Backups from a different zone</dt>
+              <dd className="num">{oneDecimal(result.zoned)}</dd>
+            </div>
+          </dl>
+          <p className="hint">
+            {zoneAware ? 'Your plan uses backups from a different zone.' : 'Your plan uses the usual backups. Tick the zone option above to switch.'}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+function percent(rate: number): string {
+  return `${Math.round(rate * 100)}%`
+}
+
+function oneDecimal(n: number): string {
+  return n.toFixed(1)
 }
 
 function errorMessage(error: { kind: string; [k: string]: unknown }): string {

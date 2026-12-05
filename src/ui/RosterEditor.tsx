@@ -133,6 +133,7 @@ export default function RosterEditor({ roster, onChange, onDone, onTryDrill }: P
         <h2>Roster</h2>
         <p className="lede">
           List everyone who needs the message. Untick "Can call" for anyone who cannot make calls, such as young children or members without a phone line, and they will only ever receive a call.
+          A zone is optional. It is the street, building or phone carrier a member shares with others, so a drill can test what happens when all of it goes down at once.
         </p>
       </div>
 
@@ -167,6 +168,7 @@ export default function RosterEditor({ roster, onChange, onDone, onTryDrill }: P
                 <th scope="col">Name</th>
                 <th scope="col">Phone</th>
                 <th scope="col">Can call</th>
+                <th scope="col">Zone</th>
                 <th scope="col">Note</th>
                 <th scope="col"><span className="sr-only">Remove</span></th>
               </tr>
@@ -199,6 +201,16 @@ export default function RosterEditor({ roster, onChange, onDone, onTryDrill }: P
                       onChange={e => updateMember(i, { canCall: e.target.checked })}
                     />
                   </td>
+                  <td data-label="Zone">
+                    <input
+                      type="text"
+                      value={m.zone ?? ''}
+                      aria-label={`Zone for ${m.name || `row ${i + 1}`}`}
+                      onChange={e => updateMember(i, { zone: e.target.value || undefined })}
+                      placeholder="Zone, optional"
+                      list="zone-options"
+                    />
+                  </td>
                   <td data-label="Note">
                     <input
                       type="text"
@@ -217,13 +229,16 @@ export default function RosterEditor({ roster, onChange, onDone, onTryDrill }: P
               ))}
             </tbody>
           </table>
+          <datalist id="zone-options">
+            {[...new Set(roster.map(m => m.zone).filter(Boolean))].map(z => <option key={z} value={z} />)}
+          </datalist>
         </>
       )}
 
       <details className="csv">
         <summary>Paste a CSV instead</summary>
         <p className="hint">
-          The first row must name the columns id, name, phone and canCall. A note column is optional.
+          The first row must name the columns id, name, phone and canCall. Note and zone columns are optional.
         </p>
         <textarea
           value={csvText}

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Roster } from '../core/model.js'
 import { buildTree } from '../core/tree.js'
-import { assignBackups } from '../core/backups.js'
+import { assignBackups, sameZoneBackups } from '../core/backups.js'
 import { treeDepth } from '../core/drill.js'
 import TreeDiagram from './TreeDiagram.js'
 
@@ -9,9 +9,11 @@ interface Props {
   roster: Roster
   k: number
   rootId: string
+  deputyId?: string
+  zoneAware: boolean
 }
 
-export default function TreeView({ roster, k, rootId }: Props) {
+export default function TreeView({ roster, k, rootId, deputyId, zoneAware }: Props) {
   const { tree, error } = useMemo(() => {
     if (roster.length === 0) {
       return { error: 'The roster is empty. Add members on the Roster tab to build a tree.', tree: null }
@@ -21,10 +23,10 @@ export default function TreeView({ roster, k, rootId }: Props) {
     }
     const treeResult = buildTree(roster, k, rootId)
     if (!treeResult.ok) return { error: errorMessage(treeResult.error), tree: null }
-    const backupsResult = assignBackups(treeResult.value, roster)
+    const backupsResult = assignBackups(treeResult.value, roster, { preferOtherZone: zoneAware })
     if (!backupsResult.ok) return { error: errorMessage(backupsResult.error), tree: null }
     return { tree: backupsResult.value, error: null }
-  }, [roster, k, rootId])
+  }, [roster, k, rootId, zoneAware])
 
   if (error || !tree) {
     return (
@@ -35,6 +37,10 @@ export default function TreeView({ roster, k, rootId }: Props) {
     )
   }
 
+  const byId = new Map(roster.map(m => [m.id, m]))
+  const root = byId.get(rootId)
+  const deputy = deputyId ? byId.get(deputyId) : undefined
+  const sameZone = zoneAware ? sameZoneBackups(tree, roster).map(id => byId.get(id)!) : []
   const depth = treeDepth(tree.root)
   const callerCount = [...tree.index.values()].filter(n => n.children.length > 0).length
 
@@ -43,10 +49,24 @@ export default function TreeView({ roster, k, rootId }: Props) {
       <div className="section-head">
         <h2>Call tree</h2>
         <p className="lede">
-          The message travels up from {roster.find(m => m.id === rootId)?.name} in {depth} {depth === 1 ? 'wave' : 'waves'} of calls.
-          Every caller after the first has a backup who calls their list if they do not answer.
+          The message travels up from {root?.name} in {depth} {depth === 1 ? 'wave' : 'waves'} of calls.
+          Every caller after the first has a backup who calls their whole list if they do not answer.
+          {deputy && ` If ${root?.name} cannot be reached, ${deputy.name} starts the call-out instead.`}
         </p>
       </div>
+
+      {deputy && root?.zone && deputy.zone === root.zone && (
+        <div className="warning">
+          {root.name} and {deputy.name} are both in {root.zone}, so one outage there would stop the call-out before it starts.
+          Consider a second coordinator from another zone.
+        </div>
+      )}
+      {sameZone.length > 0 && (
+        <div className="warning">
+          Nobody outside their own zone was free to back up {listNames(sameZone.map(m => m.name))}, so {sameZone.length === 1 ? 'that backup lives' : 'those backups live'} in the same zone as the caller.
+          An outage there would cut off {sameZone.length === 1 ? 'that list' : 'those lists'}.
+        </div>
+      )}
 
       <dl className="facts">
         <div><dt>Members</dt><dd>{roster.length}</dd></div>
@@ -63,6 +83,10 @@ export default function TreeView({ roster, k, rootId }: Props) {
       <p className="scroll-hint">Scroll sideways to see the whole tree.</p>
     </section>
   )
+}
+
+function listNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 function errorMessage(error: { kind: string; [k: string]: unknown }): string {
