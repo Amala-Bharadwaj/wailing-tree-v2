@@ -110,6 +110,8 @@
   }
 
   .masthead,
+  .story,
+  .tool-head,
   .footer,
   .plan-bar,
   .toolbar {
@@ -118,6 +120,10 @@
 
   .container {
     padding: 0 !important;
+  }
+
+  .tool {
+    background: white !important;
   }
 
   .warning,

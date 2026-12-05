@@ -7,6 +7,9 @@ import type { DrillParams, DrillResult } from '../core/drill.js'
 import { mulberry32 } from '../core/prng.js'
 import TreeDiagram, { riskColor } from './TreeDiagram.js'
 import type { NodeStatus } from './TreeDiagram.js'
+import ClickSpark from './bits/ClickSpark.js'
+import Counter from './bits/Counter.js'
+import ElectricBorder from './bits/ElectricBorder.js'
 
 const DrillChart = lazy(() => import('./DrillChart.js'))
 
@@ -20,13 +23,14 @@ interface Props {
   zoneAware: boolean
   autoRun?: boolean
   onAutoRun?: () => void
+  initialOutage?: string
 }
 
-export default function DrillView({ roster, k, rootId, deputyId, zoneAware, autoRun = false, onAutoRun }: Props) {
+export default function DrillView({ roster, k, rootId, deputyId, zoneAware, autoRun = false, onAutoRun, initialOutage = '' }: Props) {
   const [seed, setSeed] = useState(42)
   const [noAnswerPct, setNoAnswerPct] = useState(20)
   const [callDuration, setCallDuration] = useState(5)
-  const [outageZone, setOutageZone] = useState('')
+  const [outageZone, setOutageZone] = useState(initialOutage)
   const [coordinatorDown, setCoordinatorDown] = useState(false)
   const [showRisk, setShowRisk] = useState(false)
   const [drillResult, setDrillResult] = useState<DrillResult | null>(null)
@@ -200,9 +204,11 @@ export default function DrillView({ roster, k, rootId, deputyId, zoneAware, auto
           <small id="seed-help">The same seed replays the same drill.</small>
         </div>
         <div className="drill-actions">
-          <button className="primary" onClick={runDrillAction} disabled={!tree}>
-            {drillResult ? 'Run the drill again' : 'Run the drill'}
-          </button>
+          <ClickSpark sparkColor={['#c8f53a', '#0c1410']} sparkSize={14} sparkRadius={36} sparkCount={10} disabled={!tree}>
+            <button className="primary" onClick={runDrillAction} disabled={!tree}>
+              {drillResult ? 'Run the drill again' : 'Run the drill'}
+            </button>
+          </ClickSpark>
           {reducedMotion && showDrill && !isComplete && (
             <button onClick={handleNextWave}>Show the next wave of calls</button>
           )}
@@ -241,7 +247,7 @@ export default function DrillView({ roster, k, rootId, deputyId, zoneAware, auto
                 {showDrill && !isComplete && (
                   visibleWave < 1
                     ? <>{root?.name} starts the call-out.</>
-                    : <>Wave {visibleWave} of {maxDepth}. <span className="num">{reachedSoFar}</span> of {roster.length} members reached so far.</>
+                    : <>Wave {visibleWave} of {maxDepth}. <Counter value={reachedSoFar} fontSize="inherit" fontWeight="inherit" textColor="currentColor" motionBlur={false} className="num" /> of {roster.length} members reached so far.</>
                 )}
                 {showDrill && isComplete && <strong className="headline">{headline}</strong>}
               </p>
@@ -366,32 +372,34 @@ function StormCompare({ roster, k, rootId, params, seed, zone, zoneAware }: Stor
   const rootInZone = roster.find(m => m.id === rootId)?.zone === zone
 
   return (
-    <div className="storm">
-      <h3>When {zone} goes dark</h3>
-      {rootInZone && !params.deputyId ? (
-        <p>
-          {roster.find(m => m.id === rootId)?.name} is in {zone}, so without a second coordinator nobody hears the message.
-          Choose one in the plan at the top of the page to see what the backups can save.
-        </p>
-      ) : (
-        <>
-          <p>Average number of the {outside} people outside {zone} who are never reached, over {RISK_DRILLS.toLocaleString('en-US')} drills:</p>
-          <dl className="storm-compare">
-            <div className={zoneAware ? '' : 'current'}>
-              <dt>Backups chosen the usual way</dt>
-              <dd className="num">{oneDecimal(result.usual)}</dd>
-            </div>
-            <div className={zoneAware ? 'current' : ''}>
-              <dt>Backups from a different zone</dt>
-              <dd className="num">{oneDecimal(result.zoned)}</dd>
-            </div>
-          </dl>
-          <p className="hint">
-            {zoneAware ? 'Your plan uses backups from a different zone.' : 'Your plan uses the usual backups. Tick the zone option above to switch.'}
+    <ElectricBorder color="#8fe9ff" glowColor="#8fe9ff" borderRadius={14} speed={0.6} chaos={0.6} intensity={0.8} className="storm-wrap">
+      <div className="storm">
+        <h3>When {zone} goes dark</h3>
+        {rootInZone && !params.deputyId ? (
+          <p>
+            {roster.find(m => m.id === rootId)?.name} is in {zone}, so without a second coordinator nobody hears the message.
+            Choose one in the plan at the top of the page to see what the backups can save.
           </p>
-        </>
-      )}
-    </div>
+        ) : (
+          <>
+            <p>Average number of the {outside} people outside {zone} who are never reached, over {RISK_DRILLS.toLocaleString('en-US')} drills:</p>
+            <dl className="storm-compare">
+              <div className={zoneAware ? '' : 'current'}>
+                <dt>Backups chosen the usual way</dt>
+                <dd className="num">{oneDecimal(result.usual)}</dd>
+              </div>
+              <div className={zoneAware ? 'current' : ''}>
+                <dt>Backups from a different zone</dt>
+                <dd className="num">{oneDecimal(result.zoned)}</dd>
+              </div>
+            </dl>
+            <p className="hint">
+              {zoneAware ? 'Your plan uses backups from a different zone.' : 'Your plan uses the usual backups. Tick the zone option above to switch.'}
+            </p>
+          </>
+        )}
+      </div>
+    </ElectricBorder>
   )
 }
 
