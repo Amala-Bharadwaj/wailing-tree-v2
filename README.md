@@ -17,7 +17,7 @@ They are drawn by hand. Nobody checks how deep the tree is, who has too many cal
 1. **Roster.** Type members in, paste CSV, or load the fictional demo roster (24 people, 555-01xx numbers, four who cannot make calls). Saved to localStorage; import and export as JSON.
 2. **Tree.** Builds the call tree for a fan-out k from 2 to 6. Members who cannot call are always leaves, and the depth is the minimum possible.
 3. **Backups.** Every caller gets a backup who can call, is not the caller, and is outside the caller's own branch, so a single missed call never cuts anyone off.
-4. **Drill.** Simulates a call-out with a no-answer rate, call length and seed. Reached members light amber, members reached through a backup light teal, missed members stay grey, with total time and the missed list.
+4. **Drill.** Simulates a call-out with a no-answer rate, call length and seed. Each wave of calls is drawn as lightning on a dark storm background: reached members light volt green, members reached through a backup light ice blue, and missed members turn flare red with a dashed outline and a "missed" tag, with total time and the missed list.
 5. **Print.** One card per member: who calls you, who you call with their numbers, who covers if someone does not answer, and the confirmation call back to the coordinator. Prints black on white.
 
 ## Correctness

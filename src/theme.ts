@@ -1,0 +1,7 @@
+import '@fontsource/big-shoulders-display/latin-700'
+import '@fontsource/big-shoulders-display/latin-900'
+import '@fontsource/public-sans/latin-400'
+import '@fontsource/public-sans/latin-600'
+import '@fontsource/spline-sans-mono/latin-400'
+import '@fontsource/spline-sans-mono/latin-500'
+import './index.css'

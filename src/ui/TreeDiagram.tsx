@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { animate, stagger, svg } from 'animejs'
 import type { Roster, TreeNode, CallTree } from '../core/model.js'
 import { treeDepth } from '../core/drill.js'
+import { bolt } from './bolt.js'
 
 export type NodeStatus = 'idle' | 'pending' | 'reached' | 'reached-backup' | 'missed'
 
@@ -76,13 +77,12 @@ export default function TreeDiagram({ tree, roster, statusOf, wave = -1, animate
           const parent = node.parentId ? byId.get(node.parentId) : null
           if (!parent) return null
           const status = statusOf?.(node.id, node.layer) ?? 'idle'
-          const mid = (parent.y + node.y) / 2
           return (
             <path
               key={`b-${node.id}`}
               className={`branch ${status}`}
               data-layer={node.layer}
-              d={`M${parent.x} ${parent.y} C${parent.x} ${mid} ${node.x} ${mid} ${node.x} ${node.y}`}
+              d={bolt(parent, node, node.id, 16)}
               strokeWidth={Math.max(2, 7 - node.layer * 1.6)}
             />
           )

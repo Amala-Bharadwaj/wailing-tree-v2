@@ -5,17 +5,8 @@ import RosterEditor from './ui/RosterEditor.js'
 import TreeView from './ui/TreeView.js'
 import DrillView from './ui/DrillView.js'
 import PrintView from './print/PrintView.js'
-import Hero from './ui/Hero.js'
-import Story from './ui/Story.js'
+import './theme.js'
 import TextRoll from './ui/bits/TextRoll.js'
-import { demoRoster } from './ui/demo.js'
-import '@fontsource/big-shoulders-display/latin-700'
-import '@fontsource/big-shoulders-display/latin-900'
-import '@fontsource/public-sans/latin-400'
-import '@fontsource/public-sans/latin-600'
-import '@fontsource/spline-sans-mono/latin-400'
-import '@fontsource/spline-sans-mono/latin-500'
-import './index.css'
 
 type Tab = 'roster' | 'tree' | 'drill' | 'print'
 
@@ -36,8 +27,6 @@ export default function App() {
   const [autoDrill, setAutoDrill] = useState(false)
   const [chosenDeputy, setChosenDeputy] = useState('')
   const [zoneAware, setZoneAware] = useState(false)
-  const [stormZone, setStormZone] = useState('')
-  const [drillKey, setDrillKey] = useState(0)
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY)
@@ -50,16 +39,6 @@ export default function App() {
   function handleRosterChange(newRoster: Roster) {
     setRoster(newRoster)
     localStorage.setItem(STORAGE_KEY, serializeJson(newRoster))
-  }
-
-  function startDemo(outage: string) {
-    handleRosterChange(demoRoster)
-    setChosenRoot('m01')
-    if (outage) setChosenDeputy('m03')
-    setStormZone(outage)
-    setDrillKey(n => n + 1)
-    setAutoDrill(true)
-    setActiveTab('drill')
   }
 
   function selectTab(tab: Tab) {
@@ -81,17 +60,16 @@ export default function App() {
   const plan = { k, rootId, deputyId, zoneAware: hasZones && zoneAware }
 
   return (
-    <div className="app" id="top">
-      <Hero onTryDrill={() => startDemo('')} />
-      <Story onStorm={() => startDemo('Maple Street')} />
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <h1 className="topbar-mark"><TreeMark />Wailing Tree</h1>
+          <p className="topbar-note">Plan a phone tree, give every caller a backup, and drill the call-out before a storm does. Your roster never leaves this browser.</p>
+        </div>
+      </header>
 
-      <section id="tool" className="tool" aria-labelledby="tool-title">
+      <section className="tool" aria-label="Phone tree planner">
         <div className="tool-head">
-          <div className="tool-intro">
-            <p className="eyebrow">The tool</p>
-            <h2 id="tool-title" className="display">Plan it. Drill it. Print it.</h2>
-            <p className="lede">Start with the demo roster or your own. Everything runs in this browser, and it keeps working with no signal once it has loaded.</p>
-          </div>
           <nav className="tabs" role="tablist" aria-label="Sections">
             {TABS.map((tab, i) => (
               <button
@@ -148,15 +126,25 @@ export default function App() {
             />
           )}
           {activeTab === 'tree' && <TreeView roster={roster} {...plan} />}
-          {activeTab === 'drill' && <DrillView key={drillKey} roster={roster} {...plan} autoRun={autoDrill} onAutoRun={() => setAutoDrill(false)} initialOutage={stormZone} />}
+          {activeTab === 'drill' && <DrillView roster={roster} {...plan} autoRun={autoDrill} onAutoRun={() => setAutoDrill(false)} />}
           {activeTab === 'print' && <PrintView roster={roster} {...plan} />}
         </main>
       </section>
 
       <footer className="footer">
-        <p className="footer-mark">Wailing Tree</p>
-        <p>Your roster stays in this browser. Nothing is uploaded, and the app never places real calls.</p>
+        <p>Wailing Tree never places real calls. It plans and rehearses the call-out; people still make the calls.</p>
       </footer>
     </div>
+  )
+}
+
+function TreeMark() {
+  return (
+    <svg className="mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 46V30L16 22L20 14L12 4M24 30L31 21L28 12L36 3M24 30L33 32L40 26" />
+      <circle cx="12" cy="4" r="2.5" />
+      <circle cx="36" cy="3" r="2.5" className="ice" />
+      <circle cx="40" cy="26" r="2.5" className="flare" />
+    </svg>
   )
 }

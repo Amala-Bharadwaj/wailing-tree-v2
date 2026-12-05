@@ -10,6 +10,7 @@ import type { NodeStatus } from './TreeDiagram.js'
 import ClickSpark from './bits/ClickSpark.js'
 import Counter from './bits/Counter.js'
 import ElectricBorder from './bits/ElectricBorder.js'
+import Lightning from './bits/Lightning.js'
 
 const DrillChart = lazy(() => import('./DrillChart.js'))
 
@@ -23,14 +24,13 @@ interface Props {
   zoneAware: boolean
   autoRun?: boolean
   onAutoRun?: () => void
-  initialOutage?: string
 }
 
-export default function DrillView({ roster, k, rootId, deputyId, zoneAware, autoRun = false, onAutoRun, initialOutage = '' }: Props) {
+export default function DrillView({ roster, k, rootId, deputyId, zoneAware, autoRun = false, onAutoRun }: Props) {
   const [seed, setSeed] = useState(42)
   const [noAnswerPct, setNoAnswerPct] = useState(20)
   const [callDuration, setCallDuration] = useState(5)
-  const [outageZone, setOutageZone] = useState(initialOutage)
+  const [outageZone, setOutageZone] = useState('')
   const [coordinatorDown, setCoordinatorDown] = useState(false)
   const [showRisk, setShowRisk] = useState(false)
   const [drillResult, setDrillResult] = useState<DrillResult | null>(null)
@@ -238,6 +238,9 @@ export default function DrillView({ roster, k, rootId, deputyId, zoneAware, auto
       ) : (
         <>
           <div ref={stage} className={`stage${showDrill && isComplete ? (missedCount ? ' has-missed' : ' all-reached') : ''}`}>
+            <div className="stage-sky" aria-hidden="true">
+              <Lightning color={zone ? '#ff7a52' : '#8fe9ff'} bolts={zone ? 2 : 1} xOffset={0.95} angle={-6} intensity={0.55} speed={0.7} fade={0.5} opacity={0.4} paused={!(showDrill && !isComplete)} intro={false} clickStrike={false} mouseInteraction={false} dpr={1} />
+            </div>
             <div className="stage-head">
               <p className="stage-status" aria-live="polite">
                 {showRisk && rates && (picked
