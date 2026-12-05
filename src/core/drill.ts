@@ -39,6 +39,12 @@ export interface DrillParams {
   noAnswerProbability: number
   /** Extra minutes before the backup caller acts. Must be >= 0. */
   backupWait: number
+  /** Every member in this zone is unreachable and cannot act as a backup. */
+  outageZone?: string
+  /** The coordinator cannot be reached, even outside any outage. */
+  coordinatorUnreachable?: boolean
+  /** Starts the call-out by calling the coordinator's list if the coordinator cannot be reached. */
+  deputyId?: string
 }
 
 /** A seeded PRNG: returns a number in [0, 1) each invocation. */
@@ -68,6 +74,15 @@ function validateParams(params: DrillParams): ReturnType<typeof err> | null {
   return null
 }
 
+function validateDeputy(tree: CallTree, roster: Roster, deputyId: string | undefined): ReturnType<typeof err> | null {
+  if (deputyId === undefined) return null
+  const deputy = roster.find(m => m.id === deputyId)
+  if (!deputy || !deputy.canCall || !tree.index.has(deputyId) || deputyId === tree.root.memberId) {
+    return err({ kind: 'InvalidParamsError', field: 'deputyId', message: 'must be a caller other than the coordinator' })
+  }
+  return null
+}
+
 // ---------------------------------------------------------------------------
 // runDrill
 // ---------------------------------------------------------------------------
@@ -92,17 +107,23 @@ type CallEvent = {
  * own children are called. If the target does not answer, they are missed
  * and their backup (if any) calls their children list after `backupWait`
  * additional minutes.
+ *
+ * Members in `outageZone` never answer and never act as backups. If the
+ * coordinator cannot be reached, the deputy (if any, and not in the outage)
+ * is reached after `backupWait` minutes and calls the coordinator's list.
  */
 export function runDrill(
   tree: CallTree,
-  _roster: Roster,
+  roster: Roster,
   params: DrillParams,
   prng: Prng,
 ): Result<DrillResult> {
-  const invalid = validateParams(params)
+  const invalid = validateParams(params) ?? validateDeputy(tree, roster, params.deputyId)
   if (invalid) return invalid as Result<DrillResult>
 
-  const { callDuration, noAnswerProbability, backupWait } = params
+  const { callDuration, noAnswerProbability, backupWait, outageZone, deputyId } = params
+  const zoneOf = new Map(roster.map(m => [m.id, m.zone]))
+  const isOut = (id: string) => outageZone !== undefined && zoneOf.get(id) === outageZone
 
   // reached: memberId → { reachedAt, viaBackup }
   const reached = new Map<string, { reachedAt: number; viaBackup: boolean }>()
@@ -110,17 +131,26 @@ export function runDrill(
   // Priority queue implemented as a sorted array (roster ≤ 80, so this is fine)
   // Seed the queue with the root - root is always reached at time 0.
   const rootNode = tree.index.get(tree.root.memberId)!
-  reached.set(tree.root.memberId, { reachedAt: 0, viaBackup: false })
-
-  // Queue holds pending calls TO be made BY the root (and others once reached)
-  const queue: CallEvent[] = rootNode.children.map(child => ({
-    targetId: child.memberId,
-    scheduledAt: callDuration,
-    viaBackup: false,
-  }))
-
-  // Track which members have already had their calls resolved (to avoid re-processing)
+  const rootDown = params.coordinatorUnreachable === true || isOut(rootNode.memberId)
+  const queue: CallEvent[] = []
   const processed = new Set<string>([tree.root.memberId])
+
+  if (!rootDown) {
+    reached.set(tree.root.memberId, { reachedAt: 0, viaBackup: false })
+    for (const child of rootNode.children) {
+      queue.push({ targetId: child.memberId, scheduledAt: callDuration, viaBackup: false })
+    }
+  } else if (deputyId !== undefined && !isOut(deputyId)) {
+    const deputy = tree.index.get(deputyId)!
+    reached.set(deputyId, { reachedAt: backupWait, viaBackup: true })
+    processed.add(deputyId)
+    for (const child of rootNode.children) {
+      queue.push({ targetId: child.memberId, scheduledAt: backupWait + callDuration, viaBackup: true })
+    }
+    for (const child of deputy.children) {
+      queue.push({ targetId: child.memberId, scheduledAt: backupWait + callDuration, viaBackup: false })
+    }
+  }
 
   // Enqueue children of non-answering callers (backup activation)
   const activateBackup = (
@@ -128,7 +158,7 @@ export function runDrill(
     callerScheduledAt: number,
     _viaBackupParam: boolean,
   ) => {
-    if (!node.backup) return
+    if (!node.backup || isOut(node.backup)) return
     for (const child of node.children) {
       queue.push({
         targetId: child.memberId,
@@ -153,7 +183,7 @@ export function runDrill(
 
     // Draw to determine if this member answers the call
     const r = prng()
-    const answers = r >= noAnswerProbability
+    const answers = r >= noAnswerProbability && !isOut(targetId)
 
     if (answers) {
       // Mark reached; this member will now call their own children
@@ -241,6 +271,29 @@ export function runDrills(
   }
 
   return ok({ shareReached, p95Time })
+}
+
+/**
+ * Runs the same `n` seeded drills as runDrills and returns, for each member,
+ * the share of drills in which that member was reached.
+ */
+export function memberReachRates(
+  n: number,
+  baseSeed: number,
+  tree: CallTree,
+  roster: Roster,
+  params: DrillParams,
+  prngFactory: PrngFactory,
+): Result<Map<string, number>> {
+  const counts = new Map<string, number>([...tree.index.keys()].map(id => [id, 0]))
+  for (let i = 0; i < n; i++) {
+    const result = runDrill(tree, roster, params, prngFactory(baseSeed + i))
+    if (!result.ok) return result as Result<Map<string, number>>
+    for (const m of result.value.members) {
+      if (m.reached) counts.set(m.memberId, counts.get(m.memberId)! + 1)
+    }
+  }
+  return ok(new Map([...counts].map(([id, c]) => [id, n > 0 ? c / n : 0])))
 }
 
 // ---------------------------------------------------------------------------

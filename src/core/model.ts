@@ -5,6 +5,8 @@ export interface Member {
   phone: string
   canCall: boolean
   note?: string
+  /** Street, building or phone carrier that can fail all at once. */
+  zone?: string
 }
 
 /** An ordered list of members. */

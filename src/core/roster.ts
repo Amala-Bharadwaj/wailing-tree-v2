@@ -42,6 +42,7 @@ export function parseCsv(csv: string): Result<Roster> {
   const colPhone   = headers.indexOf('phone')
   const colCanCall = headers.indexOf('cancall')
   const colNote    = headers.indexOf('note')
+  const colZone    = headers.indexOf('zone')
 
   for (const [col, label] of [[colId, 'id'], [colName, 'name'], [colPhone, 'phone'], [colCanCall, 'canCall']] as [number, string][]) {
     if (col === -1) return err({ kind: 'ParseError', row: 0, field: label, message: `Missing required header column: ${label}` })
@@ -66,6 +67,9 @@ export function parseCsv(csv: string): Result<Roster> {
     if (colNote !== -1 && cells[colNote] !== undefined && cells[colNote] !== '') {
       member.note = cells[colNote]
     }
+    if (colZone !== -1 && cells[colZone] !== undefined && cells[colZone] !== '') {
+      member.zone = cells[colZone]
+    }
     members.push(member)
   }
 
@@ -75,12 +79,16 @@ export function parseCsv(csv: string): Result<Roster> {
 /** Serializes a Roster to a CSV string (RFC 4180, CRLF line endings). */
 export function serializeCsv(roster: Roster): string {
   const hasNote = roster.some(m => m.note !== undefined)
-  const headers = hasNote ? ['id', 'name', 'phone', 'canCall', 'note'] : ['id', 'name', 'phone', 'canCall']
+  const hasZone = roster.some(m => m.zone !== undefined)
+  const headers = ['id', 'name', 'phone', 'canCall']
+  if (hasNote) headers.push('note')
+  if (hasZone) headers.push('zone')
   const rows: string[] = [headers.join(',')]
 
   for (const m of roster) {
     const cells = [m.id, m.name, m.phone, String(m.canCall)]
     if (hasNote) cells.push(m.note ?? '')
+    if (hasZone) cells.push(m.zone ?? '')
     rows.push(cells.map(csvQuote).join(','))
   }
 
@@ -121,6 +129,9 @@ export function parseJson(json: string): Result<Roster> {
     if (item['note'] !== undefined && typeof item['note'] !== 'string') {
       return err({ kind: 'ParseError', row: i, field: 'note', message: 'Field "note" must be a string if present' })
     }
+    if (item['zone'] !== undefined && typeof item['zone'] !== 'string') {
+      return err({ kind: 'ParseError', row: i, field: 'zone', message: 'Field "zone" must be a string if present' })
+    }
 
     const member: Member = {
       id:      item['id']    as string,
@@ -129,6 +140,7 @@ export function parseJson(json: string): Result<Roster> {
       canCall: item['canCall'] as boolean,
     }
     if (item['note'] !== undefined) member.note = item['note'] as string
+    if (item['zone'] !== undefined) member.zone = item['zone'] as string
     members.push(member)
   }
 
