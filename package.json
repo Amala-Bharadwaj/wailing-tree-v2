@@ -11,6 +11,9 @@
     "test:core": "vitest run src/core"
   },
   "dependencies": {
+    "@fontsource/young-serif": "^5.3.0",
+    "animejs": "^5.0.0",
+    "echarts": "^6.1.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

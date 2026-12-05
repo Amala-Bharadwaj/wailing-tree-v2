@@ -5,6 +5,7 @@ import { parseCsv, parseJson, serializeJson } from '../core/roster.js'
 interface Props {
   roster: Roster
   onChange: (roster: Roster) => void
+  onDone: () => void
 }
 
 function generateId(): string {
@@ -15,7 +16,7 @@ function blankMember(): Member {
   return { id: generateId(), name: '', phone: '', canCall: true }
 }
 
-export default function RosterEditor({ roster, onChange }: Props) {
+export default function RosterEditor({ roster, onChange, onDone }: Props) {
   const [csvText, setCsvText] = useState('')
   const [parseError, setParseError] = useState<string | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
@@ -64,7 +65,7 @@ export default function RosterEditor({ roster, onChange }: Props) {
         setParseError(errorMessage(result.error))
       }
     } catch (e) {
-      setParseError('Could not fetch demo roster.')
+      setParseError('The demo roster could not be loaded. Check your connection and try again.')
     }
   }
 
@@ -102,116 +103,139 @@ export default function RosterEditor({ roster, onChange }: Props) {
     e.target.value = ''
   }
 
+  const callerCount = roster.filter(m => m.canCall).length
+
   return (
-    <div>
-      <h2>Roster</h2>
-      <div className="button-group">
-        <button onClick={addMember}>+ Add member</button>
-        <button onClick={handleLoadDemo}>Load demo roster</button>
+    <section>
+      <div className="section-head">
+        <h2>Roster</h2>
+        <p className="lede">
+          List everyone who needs the message. Untick "Can call" for anyone who cannot make calls, such as young children or members without a phone line, and they will only ever receive a call.
+        </p>
+      </div>
+
+      <div className="toolbar">
+        <button className={roster.length === 0 ? 'primary' : ''} onClick={handleLoadDemo}>Load demo roster</button>
+        <button onClick={addMember}>Add member</button>
         <button onClick={handleImportClick}>Import JSON</button>
         <button onClick={handleExport} disabled={roster.length === 0}>Export JSON</button>
+        {roster.length > 0 && callerCount > 0 && (
+          <button className="primary push" onClick={onDone}>Build the call tree</button>
+        )}
         <input
           ref={fileInputRef}
           type="file"
           accept=".json"
-          style={{ display: 'none' }}
+          hidden
           onChange={handleImportFile}
         />
       </div>
 
-      {statusMsg && <div className="success">{statusMsg}</div>}
-      {parseError && <div className="error">{parseError}</div>}
+      <div aria-live="polite">
+        {statusMsg && <div className="success">{statusMsg}</div>}
+        {parseError && <div className="error" role="alert">{parseError}</div>}
+      </div>
 
       {roster.length === 0 ? (
-        <p style={{ color: 'var(--missed)' }}>
-          No members yet. Add a member or load the demo roster to start.
-        </p>
+        <div className="empty">
+          <h3>Start with your group's roster.</h3>
+          <p>
+            Add members one by one, paste a CSV, or load the demo roster of 24 fictional scouts and parents to see how it works.
+            The roster is saved in this browser only.
+          </p>
+        </div>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Phone</th>
-              <th>Can Call</th>
-              <th>Note</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {roster.map((m, i) => (
-              <tr key={m.id}>
-                <td>
-                  <input
-                    type="text"
-                    value={m.name}
-                    onChange={e => updateMember(i, { name: e.target.value })}
-                    style={{ width: '100%' }}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="text"
-                    value={m.phone}
-                    onChange={e => updateMember(i, { phone: e.target.value })}
-                    style={{ width: '100%' }}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={m.canCall}
-                    onChange={e => updateMember(i, { canCall: e.target.checked })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="text"
-                    value={m.note ?? ''}
-                    onChange={e => updateMember(i, { note: e.target.value || undefined })}
-                    style={{ width: '100%' }}
-                    placeholder="optional"
-                  />
-                </td>
-                <td>
-                  <button onClick={() => deleteMember(i)} title="Remove member">✕</button>
-                </td>
+        <>
+          <p className="count">{roster.length} members, {callerCount} of whom can make calls.</p>
+          <table className="roster">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Can call</th>
+                <th scope="col">Note</th>
+                <th scope="col"><span className="sr-only">Remove</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {roster.map((m, i) => (
+                <tr key={m.id}>
+                  <td data-label="Name">
+                    <input
+                      type="text"
+                      value={m.name}
+                      aria-label={`Name, row ${i + 1}`}
+                      onChange={e => updateMember(i, { name: e.target.value })}
+                    />
+                  </td>
+                  <td data-label="Phone">
+                    <input
+                      type="tel"
+                      className="num"
+                      value={m.phone}
+                      aria-label={`Phone for ${m.name || `row ${i + 1}`}`}
+                      onChange={e => updateMember(i, { phone: e.target.value })}
+                    />
+                  </td>
+                  <td data-label="Can call" className="center">
+                    <input
+                      type="checkbox"
+                      checked={m.canCall}
+                      aria-label={`${m.name || `Row ${i + 1}`} can make calls`}
+                      onChange={e => updateMember(i, { canCall: e.target.checked })}
+                    />
+                  </td>
+                  <td data-label="Note">
+                    <input
+                      type="text"
+                      value={m.note ?? ''}
+                      aria-label={`Note for ${m.name || `row ${i + 1}`}`}
+                      onChange={e => updateMember(i, { note: e.target.value || undefined })}
+                      placeholder="Optional"
+                    />
+                  </td>
+                  <td className="center">
+                    <button className="icon" onClick={() => deleteMember(i)} aria-label={`Remove ${m.name || `row ${i + 1}`}`} title="Remove member">
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
 
-      <details style={{ marginTop: '2rem' }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Paste CSV</summary>
-        <div style={{ marginTop: '0.75rem' }}>
-          <p style={{ margin: '0 0 0.5rem', fontSize: '0.875rem', color: 'var(--missed)' }}>
-            Headers required: id, name, phone, canCall - note is optional.
-          </p>
-          <textarea
-            value={csvText}
-            onChange={e => setCsvText(e.target.value)}
-            placeholder="id,name,phone,canCall,note&#10;m1,Alex T.,555-0100,true,"
-            rows={6}
-          />
-          <div className="button-group">
-            <button onClick={handleCsvApply} disabled={!csvText.trim()}>
-              Apply CSV
-            </button>
-            <button onClick={() => { setCsvText(''); setParseError(null) }}>
-              Clear
-            </button>
-          </div>
+      <details className="csv">
+        <summary>Paste a CSV instead</summary>
+        <p className="hint">
+          The first row must name the columns id, name, phone and canCall. A note column is optional.
+        </p>
+        <textarea
+          value={csvText}
+          onChange={e => setCsvText(e.target.value)}
+          aria-label="CSV text"
+          placeholder={'id,name,phone,canCall,note\nm1,Alex T.,555-0100,true,'}
+          rows={6}
+        />
+        <div className="toolbar">
+          <button className="primary" onClick={handleCsvApply} disabled={!csvText.trim()}>
+            Replace roster with this CSV
+          </button>
+          <button onClick={() => { setCsvText(''); setParseError(null) }}>
+            Clear
+          </button>
         </div>
       </details>
-    </div>
+    </section>
   )
 }
 
 function errorMessage(error: { kind: string; [k: string]: unknown }): string {
   switch (error.kind) {
-    case 'ParseError': return `Parse error: ${(error as unknown as { message: string }).message}`
-    case 'DuplicateIdError': return `Duplicate member id: ${(error as unknown as { id: string }).id}`
-    case 'InvalidMemberError': return `Invalid member ${(error as unknown as { id: string }).id}: missing ${(error as unknown as { field: string }).field}`
-    default: return `Error: ${error.kind}`
+    case 'ParseError': return `The roster could not be read: ${(error as unknown as { message: string }).message}.`
+    case 'DuplicateIdError': return `Two members share the id ${(error as unknown as { id: string }).id}. Give each member a different id.`
+    case 'InvalidMemberError': return `Member ${(error as unknown as { id: string }).id} is missing a ${(error as unknown as { field: string }).field}.`
+    default: return `The roster could not be loaded (${error.kind}).`
   }
 }

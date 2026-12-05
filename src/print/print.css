@@ -1,35 +1,38 @@
 .cards-container {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 1.25rem;
   margin-top: 1rem;
 }
 
 .card {
-  background: white;
-  color: black;
-  padding: 1.25rem;
-  border: 1px dashed #999;
-  border-radius: 4px;
-  width: 320px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  font-size: 14px;
+  background: #fff;
+  color: #111;
+  padding: 1.25rem 1.25rem 1rem;
+  border: 1.5px dashed #9a9a9a;
+  border-radius: 2px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.8);
 }
 
 .card h3 {
-  margin: 0 0 0.25rem;
-  font-size: 1.1rem;
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 1.2rem;
 }
 
 .card .phone {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-  font-weight: bold;
+  margin: 0.1rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .card-header {
-  border-bottom: 2px solid black;
-  padding-bottom: 0.5rem;
+  border-bottom: 2px solid #111;
+  padding-bottom: 0.6rem;
   margin-bottom: 0.75rem;
 }
 
@@ -37,22 +40,43 @@
   margin-bottom: 0.75rem;
 }
 
+.card-section:last-child {
+  margin-bottom: 0;
+}
+
 .card-section h4 {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.2rem;
   font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #555;
+  letter-spacing: 0.06em;
+  color: #444;
 }
 
 .card-section p,
 .card-section ol {
   margin: 0;
-  padding-left: 1.25rem;
 }
 
 .card-section ol {
-  font-size: 0.95rem;
+  padding-left: 1.25rem;
+}
+
+.card .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.card li.row {
+  display: list-item;
+}
+
+.card li.row .num {
+  float: right;
+}
+
+.card .num {
+  font-variant-numeric: tabular-nums;
 }
 
 @media print {
@@ -76,12 +100,24 @@
     width: 100%;
     max-width: 400px;
     margin: 0 auto;
+    box-shadow: none;
     background: white !important;
     color: black !important;
   }
 
   .card-section h4 {
-    color: #555 !important;
+    color: #444 !important;
+  }
+
+  .masthead,
+  .footer,
+  .plan-bar,
+  .toolbar {
+    display: none !important;
+  }
+
+  .container {
+    padding: 0 !important;
   }
 
   .warning,

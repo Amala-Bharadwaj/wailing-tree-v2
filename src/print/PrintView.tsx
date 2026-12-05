@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useMemo } from 'react'
 import type { Roster, TreeNode, CallTree, Member } from '../core/model.js'
 import { buildTree } from '../core/tree.js'
 import { assignBackups } from '../core/backups.js'
@@ -6,6 +6,8 @@ import './print.css'
 
 interface Props {
   roster: Roster
+  k: number
+  rootId: string
 }
 
 interface CardData {
@@ -16,14 +18,10 @@ interface CardData {
   root: Member
 }
 
-export default function PrintView({ roster }: Props) {
-  const callers = roster.filter(m => m.canCall)
-  const [k, setK] = useState(3)
-  const [rootId, setRootId] = useState(callers[0]?.id ?? '')
-
+export default function PrintView({ roster, k, rootId }: Props) {
   const { error, cards } = useMemo(() => {
-    if (!rootId || roster.length === 0 || callers.length === 0) {
-      return { error: 'No valid roster or root selected.', tree: null, cards: [] }
+    if (!rootId || roster.length === 0) {
+      return { error: 'Add members on the Roster tab, including at least one who can make calls, to make call cards.', tree: null, cards: [] }
     }
     const r1 = buildTree(roster, k, rootId)
     if (!r1.ok) return { error: errorMessage(r1.error), tree: null, cards: [] }
@@ -32,38 +30,33 @@ export default function PrintView({ roster }: Props) {
     const finalTree = r2.value
     const cardData = roster.map(m => buildCard(m, finalTree, roster))
     return { tree: finalTree, cards: cardData, error: null }
-  }, [roster, k, rootId, callers])
+  }, [roster, k, rootId])
 
   return (
-    <div>
-      <h2 className="screen-only">Print View</h2>
-      <div className="controls screen-only">
-        <div className="control-group">
-          <label htmlFor="print-k">Fan-out (k): {k}</label>
-          <input id="print-k" type="range" min={2} max={6} step={1} value={k} onChange={e => setK(Number(e.target.value))} />
-        </div>
-        <div className="control-group">
-          <label htmlFor="print-root">Root</label>
-          <select id="print-root" value={rootId} onChange={e => setRootId(e.target.value)}>
-            {callers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </div>
-        <button onClick={() => window.print()}>Print cards</button>
+    <section>
+      <div className="section-head screen-only">
+        <h2>Call cards</h2>
+        <p className="lede">
+          Each member gets one card that says who calls them, who they call, and who covers if someone does not answer.
+          Cards print in plain black on white, one per page, ready to cut out and hand round.
+        </p>
       </div>
 
       {error ? (
-        <div className="warning screen-only">
-          <strong>Cannot generate cards:</strong>
-          <ul><li>{error}</li></ul>
-        </div>
+        <div className="warning screen-only" role="alert">{error}</div>
       ) : (
-        <div className="cards-container">
-          {cards.map(card => (
-            <MemberCard key={card.member.id} card={card} />
-          ))}
-        </div>
+        <>
+          <div className="toolbar screen-only">
+            <button className="primary" onClick={() => window.print()}>Print {cards.length} cards</button>
+          </div>
+          <div className="cards-container">
+            {cards.map(card => (
+              <MemberCard key={card.member.id} card={card} />
+            ))}
+          </div>
+        </>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -74,15 +67,15 @@ function MemberCard({ card }: { card: CardData }) {
     <div className="card">
       <div className="card-header">
         <h3>{member.name}</h3>
-        <p className="phone">{member.phone}</p>
+        <p className="phone num">{member.phone}</p>
       </div>
 
       <div className="card-section">
         <h4>You are called by</h4>
         {calledBy ? (
-          <p>{calledBy.name} - {calledBy.phone}</p>
+          <p className="row"><span>{calledBy.name}</span><span className="num">{calledBy.phone}</span></p>
         ) : (
-          <p><strong>Root - you start the call-out</strong></p>
+          <p><strong>Nobody. You start the call-out.</strong></p>
         )}
       </div>
 
@@ -91,7 +84,7 @@ function MemberCard({ card }: { card: CardData }) {
           <h4>You call</h4>
           <ol>
             {mustCall.map(m => (
-              <li key={m.id}>{m.name} - {m.phone}</li>
+              <li key={m.id} className="row"><span>{m.name}</span><span className="num">{m.phone}</span></li>
             ))}
           </ol>
         </div>
@@ -143,11 +136,11 @@ function findParent(root: TreeNode, childId: string): TreeNode | null {
 
 function errorMessage(error: { kind: string; [k: string]: unknown }): string {
   switch (error.kind) {
-    case 'InvalidFanoutError': return `Invalid fan-out k.`
-    case 'InvalidRootError': return `Selected root is invalid.`
-    case 'InsufficientCapacityError': return `Not enough callers to cover all members.`
-    case 'NoBackupAvailableError': return `Could not find valid backup for one or more callers.`
-    default: return `Error: ${error.kind}`
+    case 'InvalidFanoutError': return 'Each caller must make between 2 and 6 calls.'
+    case 'InvalidRootError': return 'The chosen starting person cannot make calls. Pick someone else.'
+    case 'InsufficientCapacityError': return 'There are not enough callers to reach everyone. Allow more calls per caller or mark more members as able to call.'
+    case 'NoBackupAvailableError': return 'At least one caller has nobody suitable to act as their backup. Mark more members as able to call.'
+    default: return `Something went wrong building the tree (${error.kind}).`
   }
 }
 
