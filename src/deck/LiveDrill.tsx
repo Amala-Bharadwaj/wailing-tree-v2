@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TreeNode } from '../core/model.js'
 import { runDrill, treeDepth } from '../core/drill.js'
 import { mulberry32 } from '../core/prng.js'
-import { demoRoster, demoTree } from './demo.js'
-import Counter from './bits/Counter.js'
+import { demoRoster, demoTree } from '../ui/demo.js'
+import Counter from '../ui/bits/Counter.js'
+import { bolt } from '../ui/bolt.js'
 
 const W = 1000
 const H = 820
@@ -40,31 +41,6 @@ function layout(root: TreeNode, depth: number): Spot[] {
   return spots
 }
 
-function noise(key: string, i: number): number {
-  let h = 2166136261 ^ i
-  for (let c = 0; c < key.length; c++) h = Math.imul(h ^ key.charCodeAt(c), 16777619)
-  return ((h >>> 0) % 1000) / 1000
-}
-
-function bolt(a: Spot, b: Spot): string {
-  const mid = (a.y + b.y) / 2
-  const steps = 10
-  const points: string[] = []
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const u = 1 - t
-    let x = u * u * u * a.x + 3 * u * u * t * a.x + 3 * u * t * t * b.x + t * t * t * b.x
-    let y = u * u * u * a.y + 3 * u * u * t * mid + 3 * u * t * t * mid + t * t * t * b.y
-    if (i > 0 && i < steps) {
-      const amp = 22 * Math.sin(Math.PI * t)
-      x += (noise(b.id, i) - 0.5) * amp
-      y += (noise(b.id, i + 50) - 0.5) * amp * 0.6
-    }
-    points.push(`${x.toFixed(1)} ${y.toFixed(1)}`)
-  }
-  return `M${points.join('L')}`
-}
-
 function arc(from: Spot, to: Spot): string {
   const lift = Math.min(from.y, to.y) - 90
   return `M${from.x} ${from.y} Q${(from.x + to.x) / 2} ${lift} ${to.x} ${to.y}`
@@ -72,7 +48,7 @@ function arc(from: Spot, to: Spot): string {
 
 const firstName = (id: string) => demoRoster.find(m => m.id === id)?.name.split(' ')[0] ?? id
 
-export default function HeroTree() {
+export default function LiveDrill() {
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const tree = useMemo(() => demoTree(false), [])
   const depth = tree ? treeDepth(tree.root) : 0
@@ -145,13 +121,13 @@ export default function HeroTree() {
           const p = s.parent ? byId.get(s.parent) : null
           if (!p) return null
           const cut = s.layer <= wave && status.get(s.id) === 'missed'
-          return <path key={`base-${s.id}`} className={`hero-branch${cut ? ' cut' : ''}`} d={bolt(p, s)} />
+          return <path key={`base-${s.id}`} className={`hero-branch${cut ? ' cut' : ''}`} d={bolt(p, s, s.id)} />
         })}
         <g filter="url(#hero-glow)" key={seed}>
           {shown.map(s => {
             const p = s.parent ? byId.get(s.parent) : null
             if (!p || status.get(s.id) !== 'reached') return null
-            return <path key={`lit-${s.id}`} className="hero-lit" pathLength={1} d={bolt(p, s)} />
+            return <path key={`lit-${s.id}`} className="hero-lit" pathLength={1} d={bolt(p, s, s.id)} />
           })}
           {shown.map(s => {
             if (status.get(s.id) !== 'backup') return null

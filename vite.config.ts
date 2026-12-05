@@ -17,7 +17,8 @@ function serviceWorker(): Plugin {
     name: 'service-worker',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const files = ['./', 'index.html', ...Object.keys(bundle).filter(f => f !== 'index.html'), ...publicFiles('public')]
+      const pages = ['index.html', 'deck.html']
+      const files = ['./', ...pages, ...Object.keys(bundle).filter(f => !pages.includes(f)), ...publicFiles('public')]
       const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12)
       this.emitFile({
         type: 'asset',
@@ -39,7 +40,8 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return
-  const lookup = event.request.mode === 'navigate' ? caches.match('./', { ignoreSearch: true }) : caches.match(event.request, { ignoreSearch: true })
+  const lookup = caches.match(event.request, { ignoreSearch: true })
+    .then(hit => hit || (event.request.mode === 'navigate' ? caches.match('./', { ignoreSearch: true }) : undefined))
   event.respondWith(lookup.then(hit => hit || fetch(event.request)))
 })
 `,
@@ -50,6 +52,11 @@ self.addEventListener('fetch', event => {
 
 export default defineConfig({
   base: './',
+  build: {
+    rollupOptions: {
+      input: { main: 'index.html', deck: 'deck.html' },
+    },
+  },
   plugins: [react(), tailwindcss(), serviceWorker()],
   test: {
     environment: 'node',
