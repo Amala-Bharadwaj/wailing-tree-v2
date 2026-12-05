@@ -11,17 +11,23 @@
     "test:core": "vitest run src/core"
   },
   "dependencies": {
-    "@fontsource/young-serif": "^5.3.0",
+    "@fontsource/big-shoulders-display": "^5.3.0",
+    "@fontsource/public-sans": "^5.3.0",
+    "@fontsource/spline-sans-mono": "^5.3.0",
     "animejs": "^5.0.0",
     "echarts": "^6.1.0",
+    "gsap": "^3.15.1",
+    "motion": "^15.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "fast-check": "^3.22.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
     "vitest": "^2.1.5"
